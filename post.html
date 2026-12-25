@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Archivio — Nocturne</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; }
+    .counter { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .slides { display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; }
+    .slides::-webkit-scrollbar { display: none; }
+    .slide { flex: 0 0 100%; scroll-snap-align: center; display: grid; gap: 20px; }
+    .frame { height: min(62vh, 560px); border-radius: 14px; overflow: hidden; background: #111; }
+    .frame img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.04); transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+    .slide.is-active .frame img { transform: scale(1); }
+    .controls { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+    .arrows { display: flex; gap: 10px; }
+    .arrow-btn { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--text); font-size: 18px; cursor: pointer; }
+    .arrow-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .dots { display: flex; gap: 8px; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; border: 0; padding: 0; background: rgba(255,255,255,0.22); cursor: pointer; transition: width 0.25s ease, background 0.25s ease; }
+    .dot.is-active { width: 24px; background: var(--text); }
+    .meta { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+    .meta h1 { margin: 4px 0 0; font-size: clamp(24px, 3.5vw, 38px); font-weight: 500; }
+    .meta p { margin: 0; max-width: 60ch; color: var(--muted); line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <a href="./" class="brand">← Nocturne</a>
+      <span id="counter" class="counter">1 / 3</span>
+    </header>
+
+    <main>
+      <div id="slides" class="slides" tabindex="0"></div>
+      <div class="controls">
+        <div class="dots" id="dots"></div>
+        <div class="arrows">
+          <button id="prevBtn" class="arrow-btn" type="button" aria-label="Post precedente">←</button>
+          <button id="nextBtn" class="arrow-btn" type="button" aria-label="Post successivo">→</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const posts = [
+      { id: "campiscuri", date: "Apr 14, 2021", title: "Campi scuri", img: "./assets/campiscuri.jpg", body: "Una strada sottile che taglia campi scuri e cielo basso." },
+      { id: "architettura", date: "Mar 15, 2021", title: "Architettura", img: "./assets/architettura.jpg", body: "Curve in cemento e riflessi freddi." },
+      { id: "mare", date: "Feb 5, 2021", title: "Mare", img: "./assets/mare.jpg", body: "Ripresa dall'alto tra schiuma e acqua profonda." }
+    ];
+
+    const slidesEl = document.getElementById("slides");
+    const dotsEl = document.getElementById("dots");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const counterEl = document.getElementById("counter");
+
+    slidesEl.innerHTML = posts.map((p, i) => `
+      <article class="slide ${i === 0 ? "is-active" : ""}">
+        <div class="frame"><img src="${p.img}" alt="${p.title}" /></div>
+        <div class="meta">
+          <div><span class="date">${p.date}</span><h1>${p.title}</h1></div>
+          <p>${p.body}</p>
+        </div>
+      </article>
+    `).join("");
+
+    dotsEl.innerHTML = posts.map((_, i) => `<button class="dot ${i === 0 ? "is-active" : ""}" type="button" data-index="${i}"></button>`).join("");
+
+    const slideEls = [...slidesEl.querySelectorAll(".slide")];
+    const dotEls = [...dotsEl.querySelectorAll(".dot")];
+    const initialId = new URLSearchParams(location.search).get("id");
+    let currentIndex = Math.max(0, posts.findIndex((p) => p.id === initialId));
+
+    function syncUI() {
+      counterEl.textContent = `${currentIndex + 1} / ${posts.length}`;
+      prevBtn.disabled = currentIndex === 0;
+      nextBtn.disabled = currentIndex === posts.length - 1;
+      slideEls.forEach((el, i) => el.classList.toggle("is-active", i === currentIndex));
+      dotEls.forEach((el, i) => el.classList.toggle("is-active", i === currentIndex));
+    }
+
+    function goTo(index, instant = false) {
+      currentIndex = Math.max(0, Math.min(posts.length - 1, index));
+      slideEls[currentIndex].scrollIntoView({ behavior: instant ? "auto" : "smooth", inline: "center", block: "nearest" });
+      syncUI();
+    }
+
+    prevBtn.addEventListener("click", () => goTo(currentIndex - 1));
+    nextBtn.addEventListener("click", () => goTo(currentIndex + 1));
+    dotsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".dot");
+      if (btn) goTo(Number(btn.dataset.index));
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") goTo(currentIndex + 1);
+      if (e.key === "ArrowLeft") goTo(currentIndex - 1);
+    });
+
+    let timer;
+    slidesEl.addEventListener("scroll", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const center = slidesEl.scrollLeft + slidesEl.clientWidth / 2;
+        let closest = 0, min = Infinity;
+        slideEls.forEach((el, i) => {
+          const d = Math.abs(center - (el.offsetLeft + el.clientWidth / 2));
+          if (d < min) { min = d; closest = i; }
+        });
+        currentIndex = closest;
+        syncUI();
+      }, 60);
+    }, { passive: true });
+
+    window.addEventListener("load", () => goTo(currentIndex, true));
+  </script>
+</body>
+</html>
